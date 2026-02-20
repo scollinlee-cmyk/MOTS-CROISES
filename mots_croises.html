@@ -1,0 +1,935 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mots Croisés · IA & Données</title>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,700;1,400&family=DM+Mono:wght@400;500&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #f5f0e8;
+    --paper: #fffef9;
+    --ink: #1a1208;
+    --accent: #c8392b;
+    --accent2: #2c6e49;
+    --gold: #b8860b;
+    --grid-border: #2a1f0e;
+    --cell-size: 44px;
+    --filled: #1a1208;
+    --highlight: #fde8a0;
+    --word-highlight: #c8e6c9;
+    --number: #c8392b;
+    --tag-bg: rgba(200,57,43,0.08);
+    --tag-border: rgba(200,57,43,0.22);
+    --progress-track: #e5ddd0;
+    --progress-fill-a: #c8392b;
+    --progress-fill-b: #2c6e49;
+    --surface2: #f9f4ec;
+    --border-light: #d8cfc0;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    font-family: 'DM Sans', sans-serif;
+    color: var(--ink);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 36px 16px 72px;
+    background-image:
+      radial-gradient(ellipse at 10% 10%, rgba(200,57,43,0.06) 0%, transparent 50%),
+      radial-gradient(ellipse at 90% 80%, rgba(44,110,73,0.06) 0%, transparent 50%);
+  }
+
+  /* ── HEADER ── */
+  header {
+    text-align: center;
+    margin-bottom: 44px;
+  }
+
+  .tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-family: 'DM Mono', monospace;
+    font-size: 10px;
+    letter-spacing: 0.28em;
+    text-transform: uppercase;
+    color: var(--accent);
+    background: var(--tag-bg);
+    border: 1px solid var(--tag-border);
+    padding: 5px 13px;
+    margin-bottom: 18px;
+  }
+
+  .tag::before {
+    content: '';
+    width: 6px; height: 6px;
+    background: var(--accent);
+    border-radius: 50%;
+    animation: blink 1.8s ease-in-out infinite;
+  }
+
+  @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.2} }
+
+  h1 {
+    font-family: 'Playfair Display', serif;
+    font-size: clamp(2.2rem, 5vw, 3.5rem);
+    color: var(--ink);
+    line-height: 1.1;
+    letter-spacing: -0.01em;
+  }
+
+  h1 em { color: var(--accent); font-style: italic; }
+
+  .subtitle {
+    font-size: 13px;
+    color: var(--ink);
+    opacity: 0.45;
+    margin-top: 8px;
+    letter-spacing: 0.06em;
+    font-family: 'DM Mono', monospace;
+  }
+
+  .theme-tags {
+    display: flex;
+    gap: 8px;
+    justify-content: center;
+    flex-wrap: wrap;
+    margin-top: 16px;
+  }
+
+  .theme-tag {
+    font-size: 10.5px;
+    font-family: 'DM Mono', monospace;
+    padding: 3px 10px;
+    border: 1px solid var(--border-light);
+    color: var(--ink);
+    opacity: 0.6;
+    background: var(--paper);
+  }
+
+  /* ── LAYOUT ── */
+  .main-layout {
+    display: flex;
+    gap: 36px;
+    align-items: flex-start;
+    flex-wrap: wrap;
+    justify-content: center;
+    width: 100%;
+    max-width: 1080px;
+  }
+
+  /* ── GRID ── */
+  .grid-section {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 18px;
+  }
+
+  .grid-wrapper {
+    background: var(--paper);
+    border: 2.5px solid var(--grid-border);
+    box-shadow: 6px 6px 0px var(--grid-border);
+    padding: 5px;
+    display: inline-block;
+  }
+
+  .crossword-grid {
+    display: grid;
+    grid-template-columns: repeat(13, var(--cell-size));
+    grid-template-rows: repeat(13, var(--cell-size));
+    gap: 0;
+  }
+
+  .cell {
+    width: var(--cell-size);
+    height: var(--cell-size);
+    position: relative;
+  }
+
+  .cell.black {
+    background: var(--filled);
+    border: 1px solid #0e0b06;
+  }
+
+  .cell.white {
+    background: var(--paper);
+    border: 1px solid #c5b89a;
+    cursor: text;
+    transition: background 0.12s;
+  }
+
+  .cell.white:hover { background: #faf5ea; }
+
+  .cell.active {
+    background: var(--highlight) !important;
+    border-color: var(--gold) !important;
+    z-index: 2;
+    box-shadow: inset 0 0 0 1px var(--gold);
+  }
+
+  .cell.word-active {
+    background: var(--word-highlight) !important;
+    border-color: #7cbb94 !important;
+  }
+
+  .cell.correct {
+    background: #d4edda !important;
+    border-color: var(--accent2) !important;
+  }
+
+  .cell.incorrect {
+    background: #fde8e8 !important;
+    border-color: var(--accent) !important;
+  }
+
+  .cell.revealed {
+    background: #fef3cd !important;
+    border-color: var(--gold) !important;
+  }
+
+  .cell-number {
+    position: absolute;
+    top: 2px; left: 3px;
+    font-family: 'DM Mono', monospace;
+    font-size: 8.5px;
+    font-weight: 500;
+    color: var(--number);
+    line-height: 1;
+    pointer-events: none;
+    z-index: 1;
+  }
+
+  .cell-input {
+    width: 100%; height: 100%;
+    border: none;
+    background: transparent;
+    text-align: center;
+    font-family: 'Playfair Display', serif;
+    font-size: 20px;
+    font-weight: 700;
+    color: var(--ink);
+    text-transform: uppercase;
+    outline: none;
+    cursor: pointer;
+    caret-color: transparent;
+    padding-top: 3px;
+  }
+
+  /* ── PROGRESS ── */
+  .progress-wrap {
+    width: 100%;
+    max-width: 640px;
+  }
+
+  .progress-meta {
+    display: flex;
+    justify-content: space-between;
+    margin-bottom: 6px;
+  }
+
+  .prog-label {
+    font-family: 'DM Mono', monospace;
+    font-size: 10px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--ink);
+    opacity: 0.45;
+  }
+
+  .prog-pct {
+    font-family: 'DM Mono', monospace;
+    font-size: 10px;
+    color: var(--accent2);
+    font-weight: 500;
+  }
+
+  .progress-bar {
+    height: 4px;
+    background: var(--progress-track);
+    border-radius: 0;
+    overflow: hidden;
+    border: 1px solid var(--border-light);
+  }
+
+  .progress-fill {
+    height: 100%;
+    background: linear-gradient(90deg, var(--accent), var(--accent2));
+    transition: width 0.4s ease;
+    width: 0%;
+  }
+
+  /* ── CONTROLS ── */
+  .controls {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  .btn {
+    font-family: 'DM Mono', monospace;
+    font-size: 10.5px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    padding: 9px 18px;
+    border: 2px solid var(--ink);
+    background: var(--paper);
+    color: var(--ink);
+    cursor: pointer;
+    transition: all 0.12s;
+    box-shadow: 3px 3px 0 var(--ink);
+  }
+
+  .btn:hover {
+    background: var(--ink);
+    color: var(--paper);
+    transform: translate(-1px, -1px);
+    box-shadow: 4px 4px 0 var(--accent);
+  }
+
+  .btn:active {
+    transform: translate(1px, 1px);
+    box-shadow: 2px 2px 0 var(--ink);
+  }
+
+  .btn.primary {
+    background: var(--accent);
+    color: var(--paper);
+    border-color: var(--accent);
+    box-shadow: 3px 3px 0 #8b1f15;
+  }
+
+  .btn.primary:hover {
+    background: #a82d21;
+    box-shadow: 4px 4px 0 #8b1f15;
+    transform: translate(-1px, -1px);
+  }
+
+  /* ── STATUS ── */
+  .status {
+    font-family: 'DM Mono', monospace;
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    text-align: center;
+    height: 20px;
+    color: var(--accent2);
+    transition: opacity 0.3s;
+  }
+
+  .status.error { color: var(--accent); }
+  .status.warn  { color: var(--gold); }
+
+  /* ── CLUES ── */
+  .clues-section {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    min-width: 250px;
+    max-width: 288px;
+    flex-shrink: 0;
+  }
+
+  /* Active clue display */
+  .active-clue-display {
+    background: var(--paper);
+    border: 2px solid var(--ink);
+    box-shadow: 4px 4px 0 var(--ink);
+    padding: 14px 16px 13px;
+    border-left: 4px solid var(--accent);
+  }
+
+  .acd-label {
+    font-family: 'DM Mono', monospace;
+    font-size: 9px;
+    letter-spacing: 0.22em;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin-bottom: 7px;
+  }
+
+  .acd-text {
+    font-family: 'DM Sans', sans-serif;
+    font-size: 13px;
+    color: var(--ink);
+    line-height: 1.55;
+    opacity: 0.9;
+  }
+
+  .acd-word {
+    font-family: 'DM Mono', monospace;
+    font-size: 10px;
+    color: var(--ink);
+    opacity: 0.4;
+    margin-top: 6px;
+    letter-spacing: 0.08em;
+  }
+
+  /* Clue panels */
+  .clue-group {
+    background: var(--paper);
+    border: 2px solid var(--ink);
+    box-shadow: 4px 4px 0 var(--ink);
+    overflow: hidden;
+  }
+
+  .clue-group-title {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 11px 14px;
+    border-bottom: 1.5px solid var(--grid-border);
+    background: var(--surface2);
+  }
+
+  .dir-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px; height: 22px;
+    background: var(--ink);
+    color: var(--paper);
+    font-family: 'DM Mono', monospace;
+    font-size: 11px;
+    font-weight: 500;
+    flex-shrink: 0;
+  }
+
+  .clue-group-title span:last-child {
+    font-family: 'Playfair Display', serif;
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--ink);
+  }
+
+  .clue-list {
+    list-style: none;
+    padding: 6px 0;
+    max-height: 260px;
+    overflow-y: auto;
+  }
+
+  .clue-list::-webkit-scrollbar { width: 4px; }
+  .clue-list::-webkit-scrollbar-track { background: transparent; }
+  .clue-list::-webkit-scrollbar-thumb { background: var(--border-light); }
+
+  .clue-item {
+    display: flex;
+    gap: 10px;
+    cursor: pointer;
+    padding: 7px 14px;
+    border-left: 2.5px solid transparent;
+    transition: background 0.12s, border-color 0.12s;
+  }
+
+  .clue-item:hover {
+    background: #f0ece2;
+    border-left-color: var(--gold);
+  }
+
+  .clue-item.active-clue {
+    background: var(--word-highlight);
+    border-left-color: var(--accent2);
+  }
+
+  .clue-item.done-clue .clue-text {
+    text-decoration: line-through;
+    opacity: 0.38;
+  }
+
+  .clue-num {
+    font-family: 'DM Mono', monospace;
+    font-size: 11px;
+    color: var(--accent);
+    min-width: 22px;
+    flex-shrink: 0;
+    padding-top: 1px;
+  }
+
+  .clue-text {
+    font-size: 12.5px;
+    color: var(--ink);
+    opacity: 0.78;
+    line-height: 1.5;
+  }
+
+  /* ── CONGRATS ── */
+  .overlay {
+    display: none;
+    position: fixed; inset: 0;
+    background: rgba(26,18,8,0.65);
+    backdrop-filter: blur(4px);
+    z-index: 200;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .overlay.show { display: flex; }
+
+  .congrats-box {
+    background: var(--paper);
+    border: 2.5px solid var(--ink);
+    box-shadow: 8px 8px 0 var(--ink);
+    padding: 52px 60px;
+    text-align: center;
+    max-width: 420px;
+    animation: popIn 0.3s cubic-bezier(0.34,1.56,0.64,1);
+    position: relative;
+  }
+
+  .congrats-box::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 4px;
+    background: linear-gradient(90deg, var(--accent), var(--accent2));
+  }
+
+  @keyframes popIn {
+    from { transform: scale(0.78) translateY(16px); opacity: 0; }
+    to   { transform: scale(1); opacity: 1; }
+  }
+
+  .congrats-box .emoji { font-size: 2.4rem; margin-bottom: 14px; }
+
+  .congrats-box h2 {
+    font-family: 'Playfair Display', serif;
+    font-size: 2.2rem;
+    color: var(--accent2);
+    margin-bottom: 10px;
+  }
+
+  .congrats-box p {
+    font-size: 14px;
+    color: var(--ink);
+    opacity: 0.6;
+    margin-bottom: 30px;
+    line-height: 1.6;
+  }
+
+  @media (max-width: 780px) {
+    :root { --cell-size: 34px; }
+    .clues-section { max-width: 100%; width: 100%; }
+    .congrats-box { padding: 36px 24px; }
+  }
+  @media (max-width: 500px) {
+    :root { --cell-size: 27px; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="tag">Niveau avancé</div>
+  <h1>Mots <em>Croisés</em></h1>
+  <p class="subtitle">// Intelligence artificielle &amp; vie privée</p>
+  <div class="theme-tags">
+    <span class="theme-tag">#IA</span>
+    <span class="theme-tag">#BigData</span>
+    <span class="theme-tag">#Santé</span>
+    <span class="theme-tag">#Confidentialité</span>
+    <span class="theme-tag">#Sécurité</span>
+  </div>
+</header>
+
+<div class="main-layout">
+
+  <div class="grid-section">
+    <div class="grid-wrapper">
+      <div class="crossword-grid" id="grid"></div>
+    </div>
+
+    <div class="progress-wrap">
+      <div class="progress-meta">
+        <span class="prog-label">Progression</span>
+        <span class="prog-pct" id="prog-pct">0 %</span>
+      </div>
+      <div class="progress-bar">
+        <div class="progress-fill" id="prog-fill"></div>
+      </div>
+    </div>
+
+    <div class="controls">
+      <button class="btn" onclick="clearAll()">↺ Effacer</button>
+      <button class="btn" onclick="revealCurrent()">💡 Indice</button>
+      <button class="btn" onclick="revealAll()">👁 Révéler tout</button>
+      <button class="btn primary" onclick="checkAll()">✓ Vérifier</button>
+    </div>
+
+    <div class="status" id="status"></div>
+  </div>
+
+  <div class="clues-section">
+
+    <div class="active-clue-display">
+      <div class="acd-label">Définition active</div>
+      <div class="acd-text" id="acd-text">Cliquez sur une case pour commencer.</div>
+      <div class="acd-word" id="acd-word"></div>
+    </div>
+
+    <div class="clue-group">
+      <div class="clue-group-title">
+        <span class="dir-badge">→</span>
+        <span>Horizontalement</span>
+      </div>
+      <ul class="clue-list" id="clues-h"></ul>
+    </div>
+
+    <div class="clue-group">
+      <div class="clue-group-title">
+        <span class="dir-badge">↓</span>
+        <span>Verticalement</span>
+      </div>
+      <ul class="clue-list" id="clues-v"></ul>
+    </div>
+
+  </div>
+</div>
+
+<div class="overlay" id="congrats">
+  <div class="congrats-box">
+    <div class="emoji">🎉</div>
+    <h2>Félicitations !</h2>
+    <p>Vous avez complété la grille.<br>Toutes les réponses sont correctes.</p>
+    <button class="btn primary" onclick="document.getElementById('congrats').classList.remove('show')">Fermer</button>
+  </div>
+</div>
+
+<script>
+// ─── WORD DATA ────────────────────────────────────────────────────────────────
+const ROWS = 13, COLS = 13;
+
+const words = [
+  // HORIZONTAL
+  {
+    word: 'SURVEILLANCE', row: 1, col: 1, dir: 'h', num: 1,
+    clue: 'Observation continue et systématique des comportements numériques'
+  },
+  {
+    word: 'BIOMETRIQUE', row: 4, col: 1, dir: 'h', num: 4,
+    clue: 'Qualifie une donnée liée aux caractéristiques physiques ou biologiques d\'un individu'
+  },
+  {
+    word: 'CHIFFREMENT', row: 7, col: 1, dir: 'h', num: 7,
+    clue: 'Procédé cryptographique rendant les données illisibles sans clé'
+  },
+  {
+    word: 'CONSENTEMENT', row: 10, col: 1, dir: 'h', num: 10,
+    clue: 'Accord explicite et éclairé requis par le RGPD avant tout traitement de données'
+  },
+  {
+    word: 'APPRENTISSAGE', row: 13, col: 1, dir: 'h', num: 13,
+    clue: 'Capacité des modèles IA à s\'améliorer automatiquement à partir de données'
+  },
+  // VERTICAL
+  {
+    word: 'ROBOT', row: 1, col: 3, dir: 'v', num: 3,
+    clue: 'Système autonome capable d\'exécuter des tâches physiques ou numériques'
+  },
+  {
+    word: 'DEFENSE', row: 5, col: 4, dir: 'v', num: 5,
+    clue: 'Ensemble des mécanismes protégeant un système contre les cyberattaques'
+  },
+  {
+    word: 'INFERENCE', row: 5, col: 5, dir: 'v', num: 6,
+    clue: 'Processus par lequel un modèle IA déduit des conclusions à partir de données'
+  },
+  {
+    word: 'NEURONE', row: 2, col: 10, dir: 'v', num: 2,
+    clue: 'Unité de calcul fondamentale d\'un réseau d\'intelligence artificielle profond'
+  },
+  {
+    word: 'PATIENT', row: 5, col: 11, dir: 'v', num: 8,
+    clue: 'Personne dont les données de santé sont collectées et analysées par l\'IA'
+  },
+];
+
+// ─── GRID SETUP ───────────────────────────────────────────────────────────────
+const solution = {};
+const cellWords = {};
+
+words.forEach((w, wi) => {
+  for (let i = 0; i < w.word.length; i++) {
+    const r = w.dir === 'h' ? w.row : w.row + i;
+    const c = w.dir === 'h' ? w.col + i : w.col;
+    const key = `${r},${c}`;
+    solution[key] = w.word[i];
+    if (!cellWords[key]) cellWords[key] = [];
+    cellWords[key].push({ wi, li: i });
+  }
+});
+
+const clueNumbers = {};
+words.forEach(w => { clueNumbers[`${w.row},${w.col}`] = w.num; });
+
+const totalCells = Object.keys(solution).length;
+const userInput = {};
+let activeCell = null;
+let activeDir = 'h';
+let activeWordIdx = null;
+
+// ─── BUILD GRID DOM ───────────────────────────────────────────────────────────
+const gridEl = document.getElementById('grid');
+for (let r = 1; r <= ROWS; r++) {
+  for (let c = 1; c <= COLS; c++) {
+    const key = `${r},${c}`;
+    const div = document.createElement('div');
+    div.className = 'cell ' + (solution[key] ? 'white' : 'black');
+    div.dataset.r = r; div.dataset.c = c;
+    if (solution[key]) {
+      const num = clueNumbers[key];
+      if (num) {
+        const span = document.createElement('span');
+        span.className = 'cell-number';
+        span.textContent = num;
+        div.appendChild(span);
+      }
+      const inp = document.createElement('input');
+      inp.type = 'text'; inp.maxLength = 1;
+      inp.className = 'cell-input';
+      inp.dataset.key = key;
+      inp.autocomplete = 'off';
+      inp.addEventListener('click', () => onCellClick(r, c, inp));
+      inp.addEventListener('keydown', e => onKeyDown(e, r, c));
+      inp.addEventListener('input', e => onInput(e, r, c));
+      div.appendChild(inp);
+    }
+    gridEl.appendChild(div);
+  }
+}
+
+// ─── BUILD CLUES ──────────────────────────────────────────────────────────────
+function buildClues() {
+  const hList = document.getElementById('clues-h');
+  const vList = document.getElementById('clues-v');
+  words.filter(w => w.dir === 'h').sort((a,b) => a.num - b.num).forEach(w => hList.appendChild(makeClueItem(w)));
+  words.filter(w => w.dir === 'v').sort((a,b) => a.num - b.num).forEach(w => vList.appendChild(makeClueItem(w)));
+}
+
+function makeClueItem(w) {
+  const li = document.createElement('li');
+  li.className = 'clue-item';
+  li.dataset.wi = words.indexOf(w);
+  li.innerHTML = `<span class="clue-num">${w.num}.</span><span class="clue-text">${w.clue}</span>`;
+  li.addEventListener('click', () => selectWord(words.indexOf(w)));
+  return li;
+}
+
+buildClues();
+
+// ─── HELPERS ─────────────────────────────────────────────────────────────────
+function getInput(r, c) {
+  return document.querySelector(`input[data-key="${r},${c}"]`);
+}
+
+function getCellsOfWord(wi) {
+  const w = words[wi];
+  return Array.from({ length: w.word.length }, (_, i) => ({
+    r: w.dir === 'h' ? w.row : w.row + i,
+    c: w.dir === 'h' ? w.col + i : w.col,
+  }));
+}
+
+function findWordAt(r, c, dir) {
+  for (const { wi } of (cellWords[`${r},${c}`] || [])) {
+    if (words[wi].dir === dir) return wi;
+  }
+  return null;
+}
+
+function clearHighlights() {
+  document.querySelectorAll('.cell').forEach(el => el.classList.remove('active', 'word-active'));
+  document.querySelectorAll('.clue-item').forEach(li => li.classList.remove('active-clue'));
+}
+
+function updateActiveClueDisplay(wi) {
+  const w = words[wi];
+  document.getElementById('acd-text').textContent = w.clue;
+  document.getElementById('acd-word').textContent =
+    `${w.num}. ${w.dir === 'h' ? 'Horizontalement' : 'Verticalement'} · ${w.word.length} lettres`;
+  document.querySelectorAll('.clue-item').forEach(li => {
+    if (parseInt(li.dataset.wi) === wi) {
+      li.classList.add('active-clue');
+      li.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    }
+  });
+}
+
+function selectWord(wi) {
+  clearHighlights();
+  activeWordIdx = wi;
+  activeDir = words[wi].dir;
+  const cells = getCellsOfWord(wi);
+  cells.forEach(({ r, c }) => {
+    const inp = getInput(r, c);
+    if (inp) inp.parentElement.classList.add('word-active');
+  });
+  updateActiveClueDisplay(wi);
+  const firstEmpty = cells.find(({ r, c }) => { const inp = getInput(r, c); return inp && !inp.value; });
+  const target = firstEmpty || cells[0];
+  if (target) {
+    const inp = getInput(target.r, target.c);
+    if (inp) { inp.parentElement.classList.remove('word-active'); inp.parentElement.classList.add('active'); inp.focus(); activeCell = { r: target.r, c: target.c }; }
+  }
+}
+
+function setActiveCellHighlight(r, c, wi) {
+  clearHighlights();
+  activeWordIdx = wi;
+  getCellsOfWord(wi).forEach(({ r: cr, c: cc }) => {
+    const el = getInput(cr, cc);
+    if (el) el.parentElement.classList.add('word-active');
+  });
+  const inp = getInput(r, c);
+  if (inp) { inp.parentElement.classList.remove('word-active'); inp.parentElement.classList.add('active'); }
+  updateActiveClueDisplay(wi);
+  activeCell = { r, c };
+}
+
+// ─── EVENTS ───────────────────────────────────────────────────────────────────
+function onCellClick(r, c, inp) {
+  if (activeCell && activeCell.r === r && activeCell.c === c) {
+    const nd = activeDir === 'h' ? 'v' : 'h';
+    const wi = findWordAt(r, c, nd);
+    if (wi !== null) { activeDir = nd; selectWord(wi); return; }
+  }
+  let wi = findWordAt(r, c, activeDir);
+  if (wi === null) { const od = activeDir === 'h' ? 'v' : 'h'; wi = findWordAt(r, c, od); if (wi !== null) activeDir = od; }
+  if (wi !== null) setActiveCellHighlight(r, c, wi);
+}
+
+function onInput(e, r, c) {
+  const inp = e.target;
+  const val = inp.value.replace(/[^a-zA-ZÀ-ÿ]/g, '').toUpperCase().slice(-1);
+  inp.value = val;
+  userInput[`${r},${c}`] = val;
+  inp.parentElement.classList.remove('correct', 'incorrect');
+  if (val) moveNext(r, c);
+  clearStatus();
+  updateProgress();
+}
+
+function onKeyDown(e, r, c) {
+  if (e.key === 'Backspace') {
+    const inp = getInput(r, c);
+    if (inp && inp.value) {
+      inp.value = ''; userInput[`${r},${c}`] = '';
+      inp.parentElement.classList.remove('correct', 'incorrect');
+      updateProgress();
+    } else { movePrev(r, c); }
+    e.preventDefault(); return;
+  }
+  const moves = { ArrowRight:[0,1], ArrowLeft:[0,-1], ArrowDown:[1,0], ArrowUp:[-1,0] };
+  if (moves[e.key]) { moveInDir(r, c, ...moves[e.key]); e.preventDefault(); return; }
+  if (e.key === 'Tab') { e.preventDefault(); navigateWord(e.shiftKey ? -1 : 1); }
+}
+
+function moveNext(r, c) { activeDir === 'h' ? moveInDir(r,c,0,1) : moveInDir(r,c,1,0); }
+function movePrev(r, c) { activeDir === 'h' ? moveInDir(r,c,0,-1) : moveInDir(r,c,-1,0); }
+
+function moveInDir(r, c, dr, dc) {
+  const nr = r+dr, nc = c+dc;
+  if (nr<1||nr>ROWS||nc<1||nc>COLS) return;
+  const inp = getInput(nr, nc);
+  if (!inp) return;
+  let wi = findWordAt(nr, nc, activeDir);
+  if (wi===null) { const od=activeDir==='h'?'v':'h'; wi=findWordAt(nr,nc,od); if(wi!==null) activeDir=od; }
+  if (wi!==null) setActiveCellHighlight(nr, nc, wi);
+  else { clearHighlights(); activeCell={r:nr,c:nc}; inp.parentElement.classList.add('active'); }
+  inp.focus();
+}
+
+function navigateWord(delta) {
+  selectWord(((activeWordIdx||0)+delta+words.length)%words.length);
+}
+
+// ─── CONTROLS ─────────────────────────────────────────────────────────────────
+function clearAll() {
+  document.querySelectorAll('.cell-input').forEach(inp => {
+    inp.value=''; inp.parentElement.classList.remove('correct','incorrect','revealed');
+  });
+  Object.keys(userInput).forEach(k => delete userInput[k]);
+  document.querySelectorAll('.clue-item').forEach(li => li.classList.remove('done-clue'));
+  clearStatus(); updateProgress();
+}
+
+function revealCurrent() {
+  if (activeWordIdx === null) { showStatus('Sélectionnez un mot d\'abord.', 'warn'); return; }
+  const w = words[activeWordIdx];
+  for (let i = 0; i < w.word.length; i++) {
+    const r = w.dir==='h' ? w.row : w.row+i;
+    const c = w.dir==='h' ? w.col+i : w.col;
+    const inp = getInput(r, c);
+    if (inp) { inp.value=w.word[i]; userInput[`${r},${c}`]=w.word[i]; inp.parentElement.classList.add('revealed'); inp.parentElement.classList.remove('incorrect','correct'); }
+  }
+  showStatus(`"${w.word}" révélé.`, 'warn');
+  markWordDone(activeWordIdx);
+  updateProgress();
+}
+
+function revealAll() {
+  Object.keys(solution).forEach(key => {
+    const inp = document.querySelector(`input[data-key="${key}"]`);
+    if (inp) { inp.value=solution[key]; userInput[key]=solution[key]; inp.parentElement.classList.add('revealed'); inp.parentElement.classList.remove('incorrect','correct'); }
+  });
+  words.forEach((_, wi) => markWordDone(wi));
+  showStatus('Toute la grille est révélée.', 'warn');
+  updateProgress();
+}
+
+function markWordDone(wi) {
+  document.querySelectorAll('.clue-item').forEach(li => {
+    if (parseInt(li.dataset.wi) === wi) li.classList.add('done-clue');
+  });
+}
+
+function checkAll() {
+  let filled=0, correct=0;
+  const total = Object.keys(solution).length;
+  Object.keys(solution).forEach(key => {
+    const inp = document.querySelector(`input[data-key="${key}"]`);
+    if (!inp) return;
+    const val = inp.value.toUpperCase();
+    if (val) {
+      filled++;
+      if (val === solution[key]) { inp.parentElement.classList.add('correct'); inp.parentElement.classList.remove('incorrect'); correct++; }
+      else { inp.parentElement.classList.add('incorrect'); inp.parentElement.classList.remove('correct'); }
+    } else { inp.parentElement.classList.remove('correct','incorrect'); }
+  });
+  if (filled < total) { showStatus(`${total-filled} case(s) encore vide(s).`, 'error'); return; }
+  if (correct === total) {
+    showStatus('Parfait ! Grille complète et correcte !', '');
+    words.forEach((_, wi) => markWordDone(wi));
+    setTimeout(() => document.getElementById('congrats').classList.add('show'), 500);
+  } else {
+    showStatus(`${total-correct} erreur(s) détectée(s).`, 'error');
+  }
+}
+
+function showStatus(msg, type) {
+  const el = document.getElementById('status');
+  el.textContent = msg;
+  el.className = 'status' + (type ? ' '+type : '');
+}
+
+function clearStatus() { document.getElementById('status').textContent = ''; }
+
+function updateProgress() {
+  const filled = Object.values(userInput).filter(v => v).length;
+  const pct = Math.round(filled / totalCells * 100);
+  document.getElementById('prog-fill').style.width = pct + '%';
+  document.getElementById('prog-pct').textContent = pct + ' %';
+}
+
+// ─── INIT ─────────────────────────────────────────────────────────────────────
+selectWord(0);
+</script>
+</body>
+</html>
